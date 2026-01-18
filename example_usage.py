@@ -4,6 +4,7 @@ DeepSeek PM Agent - 使用示例
 """
 
 import json
+import os
 from agent import PMAgent
 from data_processor import DataProcessor, load_feedback_data
 from pdf_generator import PDFGenerator
