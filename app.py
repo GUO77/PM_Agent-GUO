@@ -119,15 +119,15 @@ async def process_feedback(request: ProcessRequest):
         api_key = request.api_key or os.getenv("DEEPSEEK_API_KEY")
         if not api_key:
             raise HTTPException(
-                status_code=400,
+                status_code=401,
                 detail="API密钥未提供，请在请求中提供api_key或设置环境变量DEEPSEEK_API_KEY"
             )
         
         # 初始化Agent
         agent = PMAgent(
             api_key=api_key,
-            base_url=request.base_url or os.getenv("DEEPSEEK_API_BASE_URL", "https://api.deepseek.com/v1"),
-            model=request.model or os.getenv("DEEPSEEK_MODEL", "deepseek-chat")
+            base_url=request.base_url or os.getenv("DEEPSEEK_API_BASE_URL", "https://router.shengsuanyun.com/api/v1"),
+            model=request.model or os.getenv("DEEPSEEK_MODEL", "deepseek/deepseek-v3.2-think")
         )
         
         # 构建输入数据
@@ -249,8 +249,8 @@ async def upload_and_process(
             # 初始化Agent
             agent = PMAgent(
                 api_key=api_key,
-                base_url=base_url or os.getenv("DEEPSEEK_API_BASE_URL", "https://api.deepseek.com/v1"),
-                model=model or os.getenv("DEEPSEEK_MODEL", "deepseek-chat")
+                base_url=base_url or os.getenv("DEEPSEEK_API_BASE_URL", "https://router.shengsuanyun.com/api/v1"),
+                model=model or os.getenv("DEEPSEEK_MODEL", "deepseek/deepseek-v3.2-think")
             )
             
             # 处理数据（传入文件路径以提取业务数据，传入优先级评估模型，默认ICE）

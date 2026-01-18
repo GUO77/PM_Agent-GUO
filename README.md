@@ -39,13 +39,44 @@ pip install -r requirements.txt
 
 ### 2. 配置环境变量
 
-创建 `.env` 文件（或设置环境变量）：
+**重要**：必须配置API密钥和模型信息才能使用。
+
+**方式1：使用.env文件（推荐）**
+
+复制示例文件并填入你的配置：
 
 ```bash
-DEEPSEEK_API_KEY=your-api-key-here
-DEEPSEEK_API_BASE_URL=https://api.deepseek.com/v1
-DEEPSEEK_MODEL=deepseek-chat
+cp .env.example .env
 ```
+
+然后编辑 `.env` 文件，填入你的API密钥：
+
+```bash
+# 必填：DeepSeek API 密钥
+DEEPSEEK_API_KEY=your-api-key-here
+
+# 必填：API 基础URL
+# 胜算云平台：https://router.shengsuanyun.com/api/v1
+# 官方API：https://api.deepseek.com/v1
+DEEPSEEK_API_BASE_URL=https://router.shengsuanyun.com/api/v1
+
+# 必填：模型名称
+# 胜算云平台：deepseek/deepseek-v3.2-think
+# 官方API：deepseek-chat 或其他
+DEEPSEEK_MODEL=deepseek/deepseek-v3.2-think
+```
+
+**方式2：使用环境变量**
+
+```bash
+export DEEPSEEK_API_KEY=your-api-key-here
+export DEEPSEEK_API_BASE_URL=https://router.shengsuanyun.com/api/v1
+export DEEPSEEK_MODEL=deepseek/deepseek-v3.2-think
+```
+
+**获取API密钥**：
+- 如果使用胜算云平台：从胜算云控制台获取
+- 如果使用官方API：从 DeepSeek 官网获取
 
 ### 3. 启动服务器
 
@@ -94,8 +125,12 @@ Content-Type: multipart/form-data
 
 file: <文件>
 product_name: "产品名称"
-api_key: "your-api-key"
-priority_model: "ICE"
+product_description: "产品描述"
+product_mode: "ToC"  # 或 "ToB"
+api_key: "your-api-key"  # 可选，如果已配置.env则不需要
+base_url: "https://router.shengsuanyun.com/api/v1"  # 可选
+model: "deepseek/deepseek-v3.2-think"  # 可选
+priority_model: "ICE"  # ICE 或 RICE，默认ICE
 ```
 
 ### 生成PDF报告

@@ -8,12 +8,22 @@ from typing import List, Dict, Any, Optional
 from langchain_openai import ChatOpenAI
 from langchain.prompts import ChatPromptTemplate
 from langchain.output_parsers import PydanticOutputParser
-from .models import (
-    FeedbackItem, PainPointAnalysis, PRDDocument, 
-    FunctionalRequirement, FinalOutput, InputData
-)
-from .data_extractor import DataExtractor
-from .utils import safe_json_parse, validate_pain_point_item
+# 支持相对导入和绝对导入
+try:
+    from .models import (
+        FeedbackItem, PainPointAnalysis, PRDDocument, 
+        FunctionalRequirement, FinalOutput, InputData
+    )
+    from .data_extractor import DataExtractor
+    from .utils import safe_json_parse, validate_pain_point_item
+except ImportError:
+    # 回退到绝对导入（当作为模块直接运行时）
+    from models import (
+        FeedbackItem, PainPointAnalysis, PRDDocument, 
+        FunctionalRequirement, FinalOutput, InputData
+    )
+    from data_extractor import DataExtractor
+    from utils import safe_json_parse, validate_pain_point_item
 
 
 def get_system_prompt(product_mode: str) -> str:

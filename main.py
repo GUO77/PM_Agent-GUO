@@ -7,8 +7,15 @@ import os
 import sys
 from pathlib import Path
 
-# 添加 agent 目录到 Python 路径
-sys.path.insert(0, str(Path(__file__).parent / "agent"))
+# 添加项目根目录到 Python 路径（确保 agent 可以作为包导入）
+project_root = Path(__file__).parent
+sys.path.insert(0, str(project_root))
+
+# 设置 PYTHONPATH 环境变量（确保相对导入正常工作）
+if 'PYTHONPATH' not in os.environ:
+    os.environ['PYTHONPATH'] = str(project_root)
+elif str(project_root) not in os.environ['PYTHONPATH']:
+    os.environ['PYTHONPATH'] = f"{str(project_root)}:{os.environ['PYTHONPATH']}"
 
 # 导入 app（FastAPI 应用）
 from app import app
