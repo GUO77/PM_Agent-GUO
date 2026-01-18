@@ -18,7 +18,7 @@ def example_1_basic_usage():
     
     # 1. 创建Agent实例
     agent = PMAgent(
-        api_key="pdxXUm96myFliZVcz8ererLh8tip6Fa8BAMtGCWUGv2IGmYdy9Ymb-AwauDmNyn6CC1mGot6e0-NzQ",  # 你的API Key
+        api_key=os.getenv("DEEPSEEK_API_KEY", "your-api-key-here"),  # 从环境变量读取或使用占位符
         base_url="https://router.shengsuanyun.com/api/v1",
         model="deepseek/deepseek-v3.2-think"
     )
@@ -142,7 +142,7 @@ def example_3_tob_mode():
     print("=" * 60)
     
     agent = PMAgent(
-        api_key="pdxXUm96myFliZVcz8ererLh8tip6Fa8BAMtGCWUGv2IGmYdy9Ymb-AwauDmNyn6CC1mGot6e0-NzQ",
+        api_key=os.getenv("DEEPSEEK_API_KEY", "your-api-key-here"),
         base_url="https://router.shengsuanyun.com/api/v1",
         model="deepseek/deepseek-v3.2-think"  # 选择胜算云的模型
     )
