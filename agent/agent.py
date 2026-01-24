@@ -859,13 +859,20 @@ class PMAgent:
             error_msg = f"期望列表格式，但收到: {type(analyses_data)}"
             if isinstance(analyses_data, dict):
                 # 如果返回的是字典，尝试提取列表
-                for key in ["analyses", "pain_points", "data", "results"]:
+                for key in ["analyses", "analysis_summary", "pain_points", "data", "results", "items"]:
                     if key in analyses_data and isinstance(analyses_data[key], list):
                         analyses_data = analyses_data[key]
                         self._add_thinking_step(f"ℹ️ 从字典中提取到列表字段: {key}")
                         break
                 else:
-                    raise ValueError(f"{error_msg}\n提示：LLM应返回JSON数组格式")
+                    # 如果字典本身看起来就是一个“单条痛点对象”，则将其包裹成单元素数组兜底
+                    # 常见情况：LLM 误把数组外层省略，直接返回一个对象
+                    candidate = analyses_data
+                    if any(k in candidate for k in ["pain_point", "painPoint"]) and any(k in candidate for k in ["scenario", "scene"]) :
+                        analyses_data = [candidate]
+                        self._add_thinking_step("ℹ️ LLM返回单个痛点对象，已自动包裹为数组")
+                    else:
+                        raise ValueError(f"{error_msg}\n提示：LLM应返回JSON数组格式")
             else:
                 raise ValueError(f"{error_msg}\n提示：LLM应返回JSON数组格式")
         

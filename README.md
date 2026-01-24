@@ -1,6 +1,25 @@
-# DeepSeek PM Agent
+# DeepSeek PM Agent 2.0
 
 基于 DeepSeek AI 的智能产品经理 Agent，支持 ToB/ToC 模式切换，自动分析用户反馈并生成 PRD 文档。
+
+## 📌 版本说明
+
+这是 **PM Agent 2.0 迭代版本**，相比 1.0 版本的主要改进：
+
+### 2.0 版本新特性
+- ✨ **层级视图与拖拽排序**：支持痛点卡片拖拽排序，功能需求按分数排序
+- ✨ **树形勾选联动**：痛点与功能需求的父子节点勾选联动
+- ✨ **所见即所得导出**：JSON/PDF/Markdown 导出支持用户自定义排序和筛选
+- ✨ **全局参数校准**：支持用户规模、开发资源、战略重点等参数配置
+- ✨ **验收标准优化**：强制生成成功和异常场景的验收标准
+- ✨ **性能优化**：功能需求评分并行化，大幅提升生成速度
+- ✨ **前端完整集成**：包含完整的前端代码，支持前后端一体化运行
+
+### 与 1.0 版本的差异
+- **目录结构**：核心代码移至 `agent/` 目录，符合比赛要求
+- **启动方式**：使用 `main.py` 作为启动入口
+- **前端集成**：包含完整的前端代码在 `frontend/` 目录
+- **环境配置**：提供 `.env.example` 模板文件
 
 ## ✨ 特性
 
@@ -11,77 +30,92 @@
 - 🎨 **精美 PDF 报告**：使用 WeasyPrint 生成专业的 PDF 文档
 - 🌐 **RESTful API**：提供完整的 API 接口供前端调用
 - 🔄 **前后端分离**：支持独立部署和扩展
+- 🎯 **ICE/RICE 优先级评估**：支持两种优先级评估模型
 
 ## 🚀 快速开始
 
-### 后端安装
+### 环境要求
+
+- Python 3.9+
+- Node.js 16+ (用于前端)
+- npm 或 yarn
+
+### 后端安装与启动
 
 ```bash
-# 克隆项目
-git clone <repository-url>
-cd pm-agent
-
-# 安装依赖
+# 1. 安装Python依赖
 pip install -r requirements.txt
 
-# 配置环境变量
+# 2. 配置环境变量
 cp .env.example .env
 # 编辑 .env 文件，填入你的 DeepSeek API Key
+# 获取API密钥：https://www.deepseek.com/ 或胜算云平台
 
-# 启动服务器
-./start_server.sh
+# 3. 启动服务器
+python3 main.py
 # 或
-python3 app.py
+python3 -m uvicorn app:app --host 0.0.0.0 --port 8000 --reload
 ```
 
-### 前端安装
+服务器启动后，访问：
+- API 文档：http://localhost:8000/docs
+- 健康检查：http://localhost:8000/health
+
+### 前端安装与启动
 
 ```bash
-cd frontend  # 或你的前端项目目录
+# 1. 进入前端目录
+cd frontend
 
-# 安装依赖
+# 2. 安装依赖
 npm install
 
-# 配置环境变量
+# 3. 配置环境变量
 cp .env.example .env
-# 编辑 .env 文件，配置 API 地址
+# 编辑 .env 文件，配置后端API地址（默认：http://localhost:8000）
 
-# 启动开发服务器
+# 4. 启动开发服务器
 npm run dev
 ```
+
+前端启动后，访问：http://localhost:8080（或终端显示的地址）
 
 ## 📁 项目结构
 
 ```
 pm-agent/
-├── agent.py              # 核心 Agent 逻辑
-├── app.py                # FastAPI 服务器
-├── models.py             # 数据模型定义
-├── data_processor.py     # 多格式数据处理
-├── pdf_generator.py      # PDF 生成器
-├── example_usage.py      # 使用示例
-├── requirements.txt      # Python 依赖
-├── start_server.sh      # 启动脚本
-└── README.md            # 本文件
+├── agent/                    # 核心逻辑代码目录（比赛要求）
+├── frontend/                 # 前端代码目录
+├── main.py                   # 启动入口文件（比赛要求）
+├── app.py                    # FastAPI应用
+├── requirements.txt          # Python依赖包清单（比赛要求）
+├── .env.example              # 后端环境变量示例（不包含真实Key）
+├── sample_input.json         # 示例输入
+├── LICENSE                   # MIT开源协议
+└── archive_v1/               # 旧版本归档（1.0历史文件，仅用于备份查看）
 ```
 
 ## 🔧 配置
 
-### 环境变量
+### 后端环境变量（`.env`）
 
-后端环境变量（`.env`）：
 ```env
-DEEPSEEK_API_KEY=your-api-key
-DEEPSEEK_API_BASE_URL=https://api.deepseek.com/v1
-DEEPSEEK_MODEL=deepseek-chat
+# DeepSeek API 配置
+DEEPSEEK_API_KEY=your-api-key-here
+DEEPSEEK_API_BASE_URL=https://router.shengsuanyun.com/api/v1
+DEEPSEEK_MODEL=deepseek/deepseek-v3.2-think
+
+# 服务器配置
 API_HOST=0.0.0.0
 API_PORT=8000
 ```
 
-前端环境变量（`.env`）：
+### 前端环境变量（`frontend/.env`）
+
 ```env
+# API配置
 VITE_API_BASE_URL=http://localhost:8000
-VITE_DEEPSEEK_API_KEY=your-api-key
+VITE_DEEPSEEK_API_KEY=
 ```
 
 ## 📡 API 文档
@@ -96,64 +130,29 @@ VITE_DEEPSEEK_API_KEY=your-api-key
 
 ## 💡 使用示例
 
-### Python 代码示例
+### 通过前端界面使用
 
-```python
-from agent import PMAgent
-from models import InputData, ProductInfo, FeedbackItem
-
-# 初始化 Agent
-agent = PMAgent(api_key="your-api-key")
-
-# 准备数据
-input_data = InputData(
-    product_info=ProductInfo(
-        name="我的产品",
-        description="产品描述",
-        mode="ToC"
-    ),
-    feedback_data=[
-        FeedbackItem(
-            id="F001",
-            source="AppStore",
-            user_level="VIP",
-            content="反馈内容"
-        )
-    ]
-)
-
-# 处理数据
-result = agent.process(input_data)
-
-# 查看结果
-print(result.analysis_summary)
-print(result.generated_prd)
-```
+1. 启动后端和前端服务
+2. 在浏览器中打开前端地址（如 http://localhost:8080）
+3. 上传反馈文件或输入反馈内容
+4. 选择模型、模式和分析模型
+5. 点击发送，等待分析完成
+6. 查看生成的PRD，支持导出JSON/PDF/Markdown
 
 ### API 调用示例
 
 ```bash
-curl -X POST "http://localhost:8000/api/process" \
-  -H "Content-Type: application/json" \
-  -d '{
-    "product_name": "我的产品",
-    "product_description": "产品描述",
-    "product_mode": "ToC",
-    "feedback_data": [
-      {
-        "id": "F001",
-        "source": "AppStore",
-        "user_level": "VIP",
-        "content": "反馈内容"
-      }
-    ],
-    "api_key": "your-api-key"
-  }'
+curl -X POST "http://localhost:8000/api/upload" \
+  -F "file=@sample_input.json" \
+  -F "product_name=我的产品" \
+  -F "product_description=产品描述" \
+  -F "product_mode=ToC" \
+  -F "priority_model=ICE"
 ```
 
 ## 📋 依赖要求
 
-### 系统依赖
+### 系统依赖（PDF生成需要）
 
 - **macOS**: `brew install cairo pango gdk-pixbuf libffi`
 - **Ubuntu**: `sudo apt-get install libcairo2 libpango-1.0-0 libgdk-pixbuf2.0-0`
@@ -162,6 +161,19 @@ curl -X POST "http://localhost:8000/api/process" \
 ### Python 依赖
 
 见 `requirements.txt`
+
+### 前端依赖
+
+见 `frontend/package.json`
+
+## 🔍 复现性说明
+
+本版本已确保在全新环境中可以正常运行：
+
+- ✅ 无硬编码路径：所有路径使用相对路径
+- ✅ 环境变量模板：提供 `.env.example` 和 `frontend/.env.example`
+- ✅ 依赖清单完整：`requirements.txt` 和 `package.json` 包含所有依赖
+- ✅ 启动入口明确：`main.py` 作为启动入口
 
 ## 🤝 贡献
 
@@ -177,11 +189,5 @@ MIT License
 - [LangChain](https://www.langchain.com/) - LLM 框架
 - [FastAPI](https://fastapi.tiangolo.com/) - Web 框架
 - [WeasyPrint](https://weasyprint.org/) - PDF 生成
-
-## 📞 支持
-
-如有问题，请查看：
-- [API 文档](API_README.md)
-- [快速开始指南](QUICK_START.md)
-- [前后端对接指南](FRONTEND_INTEGRATION.md)
-
+- [React](https://react.dev/) - 前端框架
+- [Vite](https://vitejs.dev/) - 前端构建工具

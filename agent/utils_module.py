@@ -32,6 +32,30 @@ def extract_json_from_text(text: str) -> Optional[str]:
         if matches:
             # 返回最长的匹配（通常是完整的JSON）
             return max(matches, key=len).strip()
+
+    # 兜底：代码块没闭合时也尝试提取（LLM 可能输出了 ```json 但没输出结束 ```）
+    # 例如：
+    # ```json
+    # { ... (截断) ...
+    # 这种情况下，我们直接从第一个 { / [ 开始截取到文本末尾，交给后续修复逻辑补齐括号/引号。
+    if "```json" in text:
+        idx = text.find("```json")
+        if idx >= 0:
+            tail = text[idx + len("```json") :]
+            # 跳过可能的换行
+            tail = tail.lstrip()
+            # 从 tail 中找第一个 JSON 起始符
+            for i, ch in enumerate(tail):
+                if ch in ["{", "["]:
+                    return tail[i:].strip()
+    if "```" in text:
+        idx = text.find("```")
+        if idx >= 0:
+            tail = text[idx + len("```") :]
+            tail = tail.lstrip()
+            for i, ch in enumerate(tail):
+                if ch in ["{", "["]:
+                    return tail[i:].strip()
     
     # 如果没有代码块，尝试提取JSON数组或对象
     # 查找第一个 [ 或 { 的位置
@@ -84,6 +108,11 @@ def extract_json_from_text(text: str) -> Optional[str]:
         json_str = text[start_idx:end_idx + 1]
         return json_str.strip()
     
+    # 如果没有找到完整的结束位置（常见：LLM 输出被截断）
+    # 兜底：从起始符截到末尾，交给后续修复逻辑补齐括号/引号。
+    if start_idx >= 0:
+        return text[start_idx:].strip()
+
     # 如果没有找到，尝试直接使用整个文本（如果看起来像JSON）
     text = text.strip()
     if text.startswith('{') or text.startswith('['):
@@ -108,6 +137,45 @@ def fix_json_common_errors(json_str: str) -> str:
     # 移除BOM标记
     if json_str.startswith('\ufeff'):
         json_str = json_str.lstrip('\ufeff')
+
+    # 🔴 关键修复：转义 HTML 标签属性中的双引号
+    # 典型坏例子（会破坏 JSON 字符串）：
+    #   "impact": ".... <font color="blue">xxx</font> ...."
+    # 需要将标签属性里的引号转为 \" ，否则 json.loads 会在字符串中间“误判结束”
+    #
+    # 说明：这里匹配的是 `...="..."` 的结构（HTML 属性），不会误伤 JSON 的 `"key": "value"`（它使用冒号而不是等号）。
+    json_str = re.sub(
+        r'(<[^>\n]*?\w+)\s*=\s*"([^"\n]*?)"',
+        r'\1=\\"\2\\"',
+        json_str
+    )
+
+    # 🔴 关键修复：补齐“缺少开头引号但有结尾引号”的字段值
+    # 典型坏例子（LLM 常见输出）：
+    #   "name": 常吃的”快捷入口与智能推荐",
+    # 这里 value 以普通文本开头，但在末尾出现了一个结束引号，说明本意是字符串值，只是漏了开头引号。
+    # 修复为：
+    #   "name": "常吃的”快捷入口与智能推荐",
+    #
+    # 说明：
+    # - 只匹配 `": <非引号开头>... "<逗号或}>` 的模式
+    # - group2 不包含英文双引号 "（但可以包含中文引号字符），避免破坏已经合法的 JSON
+    json_str = re.sub(
+        r'(":\s*)([^"\n\[{][^"\n"]*?)"(\s*[,\}])',
+        r'\1"\2"\3',
+        json_str
+    )
+    
+    # 🔴 关键修复：先统一替换所有中文引号为英文引号（在JSON结构层面）
+    # LLM可能直接在JSON键名或值中使用中文引号，这会导致JSON解析失败
+    # 注意：这个替换需要在处理字符串值之前进行，但要小心不要破坏已经转义的引号
+    
+    # 替换键名中的中文引号（匹配 "key": 或 "key": 格式）
+    json_str = re.sub(r'[""]([^:"]+?)[""]\s*:', r'"\1":', json_str)
+    # 替换值中的中文引号（但要避免替换已经转义的引号）
+    # 使用负向后顾断言，确保前面不是转义符
+    json_str = re.sub(r'(?<!\\)[""]', '"', json_str)
+    json_str = re.sub(r"(?<!\\)['']", "'", json_str)
     
     # 移除注释（// 和 /* */）- 先移除注释，避免干扰后续处理
     json_str = re.sub(r'//.*?$', '', json_str, flags=re.MULTILINE)
@@ -154,17 +222,20 @@ def fix_json_common_errors(json_str: str) -> str:
         
         if in_string:
             # 在字符串值内部
-            # 转义所有未转义的引号（包括中文引号和英文引号）
-            if char in ['"', '"', '"', '"']:
-                # 中文引号（"、"、"、"）转义为 \"
-                result.append('\\"')
-            elif char == '"':
-                # 未转义的英文引号（这种情况不应该出现，但为了安全还是处理）
-                # 检查前一个字符是否是转义符
+            # 🔴 关键修复：转义所有未转义的引号（包括HTML标签中的引号，如 <font color="ue">）
+            # 检查前一个字符是否是转义符（在原始字符串中检查，因为result可能已经添加了转义符）
+            if char == '"':
+                # 检查原始字符串中前一个字符是否是转义符
                 if i > 0 and json_str[i-1] == '\\':
+                    # 已经转义，直接添加
                     result.append(char)
                 else:
+                    # 未转义，需要转义（包括HTML标签属性中的引号）
                     result.append('\\"')
+            elif char in ['"', '"', '"', '"', ''', ''']:
+                # 中文引号（"、"、"、"、'、'）替换为英文引号 "
+                # 注意：在JSON字符串值内部，应该替换为转义的英文引号 \"
+                result.append('\\"')
             elif char == '\n':
                 # 换行符：检查是否已经转义（检查result中最后一个字符是否是\）
                 if len(result) > 0 and result[-1] == '\\':
@@ -200,7 +271,105 @@ def fix_json_common_errors(json_str: str) -> str:
     # 使用更精确的正则表达式，避免替换字符串值中的单引号
     json_str = re.sub(r"'([^']*)'", r'"\1"', json_str)
     
+    # 🔴 关键修复：修复数组元素缺少引号的问题
+    # 匹配模式：在数组内部，以逗号或换行开头，后面跟着非引号、非空白、非控制字符的文本，然后是逗号或]
+    # 例如：, 用食物"收藏功能使用率 或 \n    用食物"收藏功能使用率
+    # 修复为：, "用食物收藏功能使用率" 或 \n    "用食物收藏功能使用率"
+    
+    # 修复数组元素缺少开头引号的情况（在数组内部，逗号后或换行后的未引号文本）
+    # 匹配：, 或 \n 后跟着非引号、非空白字符，直到遇到中文引号、英文引号、逗号或]
+    def fix_missing_quotes_in_array(match):
+        prefix = match.group(1)  # 逗号或换行+空格
+        content = match.group(2)  # 内容
+        suffix = match.group(3)  # 逗号、]或其他
+        # 清理内容中的中文引号
+        content_cleaned = content.replace('"', '').replace('"', '').replace('"', '').replace('"', '').strip()
+        if content_cleaned:
+            return f'{prefix}"{content_cleaned}"{suffix}'
+        return match.group(0)
+    
+    # 匹配数组中的未引号元素：, 或 \n+空格 后跟着文本，然后是 , 或 ]
+    # 使用更精确的模式：确保匹配的是数组元素（不在对象内部）
+    json_str = re.sub(
+        r'([,\n]\s+)([^",\[\]{}:]+?)([,\]])',
+        fix_missing_quotes_in_array,
+        json_str,
+        flags=re.MULTILINE
+    )
+    
+    # 额外处理：修复以中文引号结尾但缺少开头引号的情况
+    # 例如：用食物"收藏功能使用率 应该修复为 "用食物收藏功能使用率"
+    json_str = re.sub(
+        r'([,\n]\s+)([^"]+?)([""])([,\]])',
+        lambda m: f'{m.group(1)}"{m.group(2).strip()}"{m.group(4)}',
+        json_str,
+        flags=re.MULTILINE
+    )
+    
+    # 🔴 关键修复：修复JSON字段值缺少引号的问题
+    # 问题示例："description": 于用户历史记录... 应该修复为 "description": "基于用户历史记录..."
+    # 匹配模式：": 后跟着非引号、非空白字符，直到遇到 , 或 }
+    def fix_missing_quotes_in_field_value(match):
+        key_part = match.group(1)  # "key":
+        content = match.group(2)  # 内容（可能包含中文引号）
+        suffix = match.group(3)  # , 或 }
+        
+        # 清理内容：移除中文引号，去除首尾空白
+        content_cleaned = content.replace('"', '').replace('"', '').replace('"', '').replace('"', '').strip()
+        
+        # 如果清理后的内容不为空，且不包含JSON结构字符，则添加引号
+        if content_cleaned and not any(c in content_cleaned for c in ['[', ']', '{', '}']):
+            # 转义内容中的换行符和特殊字符
+            content_escaped = content_cleaned.replace('\\', '\\\\').replace('"', '\\"').replace('\n', '\\n').replace('\r', '\\r').replace('\t', '\\t')
+            return f'{key_part} "{content_escaped}"{suffix}'
+        return match.group(0)
+    
+    # 匹配字段值缺少引号的情况：": 后跟着非引号文本，然后是 , 或 }
+    # 注意：要避免匹配已经是字符串值的情况（前面有引号）
+    json_str = re.sub(
+        r'(":\s*)([^",\[\]{}]+?)([,\}])',
+        fix_missing_quotes_in_field_value,
+        json_str,
+        flags=re.MULTILINE
+    )
+    
     # 移除尾随逗号（在对象和数组的最后一个元素后）
+    json_str = re.sub(r',\s*}', '}', json_str)
+    json_str = re.sub(r',\s*]', ']', json_str)
+
+    # 🔴 关键兜底：自动补齐未闭合的字符串/括号（处理 LLM 截断输出）
+    # - 如果字符串未闭合：补一个 "
+    # - 如果 { [ 未闭合：按栈补齐对应的 } ]
+    # 目标：让 json.loads 至少能解析出“部分有效结果”，而不是直接失败。
+    stack = []
+    in_string = False
+    escape_next = False
+    for ch in json_str:
+        if escape_next:
+            escape_next = False
+            continue
+        if ch == "\\":
+            escape_next = True
+            continue
+        if ch == '"':
+            in_string = not in_string
+            continue
+        if in_string:
+            continue
+        if ch == "{":
+            stack.append("}")
+        elif ch == "[":
+            stack.append("]")
+        elif ch in ("}", "]"):
+            if stack and stack[-1] == ch:
+                stack.pop()
+
+    if in_string:
+        json_str += '"'
+    while stack:
+        json_str += stack.pop()
+
+    # 再做一次尾随逗号清理（补齐括号后可能出现 ,} ,]）
     json_str = re.sub(r',\s*}', '}', json_str)
     json_str = re.sub(r',\s*]', ']', json_str)
     
@@ -535,20 +704,61 @@ def validate_pain_point_item(item: Dict[str, Any], priority_model: str) -> Tuple
     """
     if not isinstance(item, dict):
         return item, "项目不是字典类型"
+
+    # 兼容字段别名（LLM 可能输出 camelCase / 大小写不一致 / 旧字段名）
+    # 目的：降低“字段名不完全一致”导致整批痛点全部失败的概率
+    normalized = dict(item)
+    alias_map = {
+        "painPoint": "pain_point",
+        "pain_point_text": "pain_point",
+        "rootCause": "root_cause",
+        "rootcause": "root_cause",
+        "root_reason": "root_cause",
+        "scene": "scenario",
+        "use_case": "scenario",
+        "priorityLevel": "priority",
+        "priority_level": "priority",
+        "Priority": "priority",
+        "totalScore": "total_score",
+        "iceScore": "ice_score",
+        "riceScore": "rice_score",
+    }
+    for src_key, dst_key in alias_map.items():
+        if dst_key not in normalized and src_key in normalized:
+            normalized[dst_key] = normalized.get(src_key)
+        # 兼容大小写：如果 src_key 变体存在也映射
+        if dst_key not in normalized and src_key.lower() in normalized:
+            normalized[dst_key] = normalized.get(src_key.lower())
+        if dst_key not in normalized and src_key.upper() in normalized:
+            normalized[dst_key] = normalized.get(src_key.upper())
     
-    # 必需字段检查
-    required_fields = ["pain_point", "root_cause", "scenario", "priority"]
-    missing_fields = [f for f in required_fields if f not in item or not item[f]]
-    if missing_fields:
-        return item, f"缺少必需字段: {', '.join(missing_fields)}"
+    # 必需字段检查（做“可恢复”的兜底）
+    # - pain_point：必须存在，否则无法继续
+    # - root_cause / scenario / priority：若缺失则补默认值，避免整批失败（后续仍可在前端看到并手动调整）
+    pain_point = normalized.get("pain_point")
+    if not pain_point or not str(pain_point).strip():
+        return item, "缺少必需字段: pain_point"
+
+    if not normalized.get("root_cause") or not str(normalized.get("root_cause")).strip():
+        # 尽量从 description / analysis 等字段兜底
+        fallback = normalized.get("description") or normalized.get("analysis") or ""
+        normalized["root_cause"] = str(fallback).strip() or "待进一步分析（模型未返回root_cause）"
+
+    if not normalized.get("scenario") or not str(normalized.get("scenario")).strip():
+        fallback = normalized.get("scenario_desc") or normalized.get("context") or ""
+        normalized["scenario"] = str(fallback).strip() or "待补充使用场景（模型未返回scenario）"
+
+    # priority 缺失时，后续会基于规则强制修正；这里先给一个保底值
+    if not normalized.get("priority") or not str(normalized.get("priority")).strip():
+        normalized["priority"] = "P2"
     
     # 根据模型类型处理评分
     if priority_model.upper() == "ICE":
         # 确保ice_score存在且格式正确
-        if "ice_score" not in item or not isinstance(item.get("ice_score"), dict):
-            item["ice_score"] = {"impact": 5, "confidence": 5, "ease": 5}
+        if "ice_score" not in normalized or not isinstance(normalized.get("ice_score"), dict):
+            normalized["ice_score"] = {"impact": 5, "confidence": 5, "ease": 5}
         else:
-            isc = item["ice_score"]
+            isc = normalized["ice_score"]
             for key in ["impact", "confidence", "ease"]:
                 try:
                     isc[key] = max(1, min(10, int(isc.get(key, 5))))
@@ -556,16 +766,22 @@ def validate_pain_point_item(item: Dict[str, Any], priority_model: str) -> Tuple
                     isc[key] = 5
         
         # 计算total_score（如果不存在）
-        if "total_score" not in item or item.get("total_score") is None:
-            item["total_score"] = isc["impact"] * isc["confidence"] * isc["ease"]
+        if "total_score" not in normalized or normalized.get("total_score") is None:
+            normalized["total_score"] = float(isc["impact"] * isc["confidence"] * isc["ease"])
+        else:
+            # 确保total_score是float类型
+            try:
+                normalized["total_score"] = float(normalized["total_score"])
+            except (ValueError, TypeError):
+                normalized["total_score"] = float(isc["impact"] * isc["confidence"] * isc["ease"])
         
-        item["rice_score"] = None
+        normalized["rice_score"] = None
     else:  # RICE
         # 确保rice_score存在且格式正确
-        if "rice_score" not in item or not isinstance(item.get("rice_score"), dict):
-            item["rice_score"] = {"reach": 50, "impact": 1, "confidence": 50, "effort": 1}
+        if "rice_score" not in normalized or not isinstance(normalized.get("rice_score"), dict):
+            normalized["rice_score"] = {"reach": 50, "impact": 1, "confidence": 50, "effort": 1}
         else:
-            rs = item["rice_score"]
+            rs = normalized["rice_score"]
             try:
                 rs["reach"] = max(0, int(rs.get("reach", 50)))
                 # RICE的impact应该是[3,2,1,0.5,0.25]之一，但为了兼容性，我们允许1-3的整数
@@ -587,37 +803,51 @@ def validate_pain_point_item(item: Dict[str, Any], priority_model: str) -> Tuple
                 rs["effort"] = 1
         
         # 计算total_score（如果不存在）
-        if "total_score" not in item or item.get("total_score") is None:
-            rs = item["rice_score"]
+        if "total_score" not in normalized or normalized.get("total_score") is None:
+            rs = normalized["rice_score"]
             reach = rs.get("reach", 0)
             impact = rs.get("impact", 1)
             confidence = rs.get("confidence", 0)
             effort = rs.get("effort", 1)
             if effort > 0:
-                item["total_score"] = (reach * impact * confidence) / effort
+                normalized["total_score"] = float((reach * impact * confidence) / effort)
             else:
-                item["total_score"] = 0
+                normalized["total_score"] = 0.0
+        else:
+            # 确保total_score是float类型
+            try:
+                normalized["total_score"] = float(normalized["total_score"])
+            except (ValueError, TypeError):
+                rs = normalized["rice_score"]
+                reach = rs.get("reach", 0)
+                impact = rs.get("impact", 1)
+                confidence = rs.get("confidence", 0)
+                effort = rs.get("effort", 1)
+                if effort > 0:
+                    normalized["total_score"] = float((reach * impact * confidence) / effort)
+                else:
+                    normalized["total_score"] = 0.0
         
-        item["ice_score"] = None
+        normalized["ice_score"] = None
     
     # 强制修正优先级（基于规则）
-    calculated_priority = validate_and_fix_priority(item, priority_model)
-    original_priority = item.get("priority", "P2")
+    calculated_priority = validate_and_fix_priority(normalized, priority_model)
+    original_priority = normalized.get("priority", "P2")
     
     # 如果LLM输出的优先级与规则计算的不一致，进行修正
     if original_priority != calculated_priority:
-        item["priority"] = calculated_priority
+        normalized["priority"] = calculated_priority
         # 更新priority_reason
-        if "priority_reason" not in item:
-            item["priority_reason"] = f"规则修正：原优先级{original_priority}，根据规则修正为{calculated_priority}"
+        if "priority_reason" not in normalized:
+            normalized["priority_reason"] = f"规则修正：原优先级{original_priority}，根据规则修正为{calculated_priority}"
         else:
-            item["priority_reason"] = item["priority_reason"] + f"（已修正为{calculated_priority}）"
+            normalized["priority_reason"] = normalized["priority_reason"] + f"（已修正为{calculated_priority}）"
     elif "priority_reason" not in item:
         # 如果优先级正确，但没有reason，添加一个
-        item["priority_reason"] = f"规则判定：total_score={item.get('total_score', 0):.2f}，判定为{calculated_priority}"
+        normalized["priority_reason"] = f"规则判定：total_score={normalized.get('total_score', 0):.2f}，判定为{calculated_priority}"
     
     # 确保priority在有效范围内
-    if item.get("priority") not in ["P0", "P1", "P2"]:
-        item["priority"] = calculated_priority
+    if normalized.get("priority") not in ["P0", "P1", "P2"]:
+        normalized["priority"] = calculated_priority
     
-    return item, None
+    return normalized, None

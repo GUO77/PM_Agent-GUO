@@ -27,10 +27,10 @@ except ImportError:
                     key, value = line.split('=', 1)
                     os.environ[key.strip()] = value.strip()
 
-from agent import PMAgent
-from data_processor import DataProcessor
-from pdf_generator import PDFGenerator
-from models import InputData, ProductInfo, FeedbackItem, FinalOutput
+from agent.agent import PMAgent
+from agent.data_processor import DataProcessor
+from agent.pdf_generator import PDFGenerator
+from agent.models import InputData, ProductInfo, FeedbackItem, FinalOutput
 
 
 # 创建FastAPI应用
@@ -65,6 +65,14 @@ class ProcessRequest(BaseModel):
     base_url: Optional[str] = None
     model: Optional[str] = None
     priority_model: Optional[str] = "ICE"  # 优先级评估模型：ICE 或 RICE，默认值为ICE
+    system_context: Optional[dict] = None  # 全局参数校准配置
+
+
+class SystemContextConfig(BaseModel):
+    """全局参数校准配置"""
+    userScale: Optional[str] = None  # 目标用户规模
+    devResources: Optional[str] = None  # 开发资源情况
+    strategicFocus: Optional[str] = None  # 当前战略重点
 
 
 class HealthResponse(BaseModel):
@@ -150,7 +158,46 @@ async def process_feedback(request: ProcessRequest):
         
         # 处理数据（传入优先级评估模型，默认ICE）
         priority_model = request.priority_model or "ICE"
-        result = agent.process(input_data, priority_model=priority_model)
+        
+        # 解析system_context（全局参数校准配置）
+        system_context = None
+        if request.system_context:
+            try:
+                system_context = SystemContextConfig(**request.system_context) if isinstance(request.system_context, dict) else request.system_context
+            except Exception as e:
+                print(f"⚠️ 解析system_context失败: {e}")
+        
+        try:
+            result = agent.process(input_data, priority_model=priority_model, system_context=system_context)
+        except Exception as process_error:
+            # 捕获处理过程中的错误，保留agent对象以便获取思考过程
+            error_msg = str(process_error)
+            # 检查是否是JSON解析错误
+            if "JSON解析失败" in error_msg or "解析失败" in error_msg or "json.loads" in error_msg.lower() or "期望" in error_msg or "无法从文本中提取JSON" in error_msg:
+                detail_msg = "数据解析异常：LLM输出格式不符合预期。"
+                if "期望" in error_msg:
+                    detail_msg += "\n" + error_msg.split("\n")[0]
+                # 获取思考过程
+                thinking_steps = getattr(agent, 'thinking_steps', [])
+                if thinking_steps:
+                    detail_msg += "\n\n思考过程（可能包含详细错误信息）："
+                    for step in thinking_steps[-10:]:  # 显示最后10步
+                        detail_msg += f"\n- {step}"
+                detail_msg += "\n\n可能的原因："
+                detail_msg += "\n1. LLM输出格式不符合JSON规范（如缺少引号、尾随逗号等）"
+                detail_msg += "\n2. 缺少必需字段（如pain_point、root_cause等）"
+                detail_msg += "\n3. 数据类型不匹配（如评分字段应为数字）"
+                detail_msg += "\n\n建议："
+                detail_msg += "\n- 检查输入数据格式，确保反馈内容清晰完整"
+                detail_msg += "\n- 尝试减少反馈数据量或简化产品描述"
+                detail_msg += "\n- 查看思考过程中的详细错误信息（已包含在上方）"
+                detail_msg += "\n- 检查后端控制台日志，查看完整的LLM响应内容"
+                raise HTTPException(
+                    status_code=422,
+                    detail=detail_msg
+                )
+            # 其他错误继续抛出
+            raise
         
         # 返回结果
         # 转换 result 为字典（兼容 Pydantic v1 和 v2）
@@ -182,15 +229,25 @@ async def process_feedback(request: ProcessRequest):
                 detail="API密钥无效或未提供。请检查DEEPSEEK_API_KEY环境变量或请求中的api_key参数。错误详情: " + error_msg
             )
         # 检查是否是JSON解析错误
-        if "JSON解析失败" in error_msg or "解析失败" in error_msg or "json.loads" in error_msg.lower() or "期望" in error_msg:
+        if "JSON解析失败" in error_msg or "解析失败" in error_msg or "json.loads" in error_msg.lower() or "期望" in error_msg or "无法从文本中提取JSON" in error_msg:
             detail_msg = "数据解析异常：LLM输出格式不符合预期。"
             if "期望" in error_msg:
                 detail_msg += "\n" + error_msg.split("\n")[0]
+            # 尝试从agent中获取思考过程（如果可用）
+            thinking_steps = getattr(agent, 'thinking_steps', []) if 'agent' in locals() else []
+            if thinking_steps:
+                detail_msg += "\n\n思考过程（可能包含详细错误信息）："
+                for step in thinking_steps[-5:]:  # 只显示最后5步
+                    detail_msg += f"\n- {step}"
             detail_msg += "\n\n可能的原因："
-            detail_msg += "\n1. LLM输出格式不符合JSON规范"
-            detail_msg += "\n2. 缺少必需字段"
-            detail_msg += "\n3. 数据类型不匹配"
-            detail_msg += "\n\n建议：检查输入数据格式，确保反馈内容清晰完整"
+            detail_msg += "\n1. LLM输出格式不符合JSON规范（如缺少引号、尾随逗号等）"
+            detail_msg += "\n2. 缺少必需字段（如pain_point、root_cause等）"
+            detail_msg += "\n3. 数据类型不匹配（如评分字段应为数字）"
+            detail_msg += "\n\n建议："
+            detail_msg += "\n- 检查输入数据格式，确保反馈内容清晰完整"
+            detail_msg += "\n- 尝试减少反馈数据量或简化产品描述"
+            detail_msg += "\n- 查看思考过程中的详细错误信息（已包含在上方）"
+            detail_msg += "\n- 检查后端控制台日志，查看完整的LLM响应内容"
             raise HTTPException(
                 status_code=422,
                 detail=detail_msg
@@ -211,7 +268,8 @@ async def upload_and_process(
     api_key: Optional[str] = Form(None),
     base_url: Optional[str] = Form(None),
     model: Optional[str] = Form(None),
-    priority_model: str = Form("ICE")  # 默认值为ICE
+    priority_model: str = Form("ICE"),  # 默认值为ICE
+    system_context: Optional[str] = Form(None)  # 全局参数校准配置（JSON字符串）
 ):
     """
     上传文件（JSON/Excel/Word/PDF）并处理
@@ -255,7 +313,48 @@ async def upload_and_process(
             
             # 处理数据（传入文件路径以提取业务数据，传入优先级评估模型，默认ICE）
             priority_model = priority_model or "ICE"
-            result = agent.process(input_data, file_path=tmp_file_path, priority_model=priority_model)
+            
+            # 解析system_context（全局参数校准配置）
+            system_context_obj = None
+            if system_context:
+                try:
+                    import json
+                    system_context_dict = json.loads(system_context)
+                    system_context_obj = SystemContextConfig(**system_context_dict)
+                except Exception as e:
+                    print(f"⚠️ 解析system_context失败: {e}")
+            
+            try:
+                result = agent.process(input_data, file_path=tmp_file_path, priority_model=priority_model, system_context=system_context_obj)
+            except Exception as process_error:
+                # 捕获处理过程中的错误，保留agent对象以便获取思考过程
+                error_msg = str(process_error)
+                # 检查是否是JSON解析错误
+                if "JSON解析失败" in error_msg or "解析失败" in error_msg or "json.loads" in error_msg.lower() or "期望" in error_msg or "无法从文本中提取JSON" in error_msg:
+                    detail_msg = "数据解析异常：LLM输出格式不符合预期。"
+                    if "期望" in error_msg:
+                        detail_msg += "\n" + error_msg.split("\n")[0]
+                    # 获取思考过程
+                    thinking_steps = getattr(agent, 'thinking_steps', [])
+                    if thinking_steps:
+                        detail_msg += "\n\n思考过程（可能包含详细错误信息）："
+                        for step in thinking_steps[-10:]:  # 显示最后10步
+                            detail_msg += f"\n- {step}"
+                    detail_msg += "\n\n可能的原因："
+                    detail_msg += "\n1. LLM输出格式不符合JSON规范（如缺少引号、尾随逗号等）"
+                    detail_msg += "\n2. 缺少必需字段（如pain_point、root_cause等）"
+                    detail_msg += "\n3. 数据类型不匹配（如评分字段应为数字）"
+                    detail_msg += "\n\n建议："
+                    detail_msg += "\n- 检查输入数据格式，确保反馈内容清晰完整"
+                    detail_msg += "\n- 尝试减少反馈数据量或简化产品描述"
+                    detail_msg += "\n- 查看思考过程中的详细错误信息（已包含在上方）"
+                    detail_msg += "\n- 检查后端控制台日志，查看完整的LLM响应内容"
+                    raise HTTPException(
+                        status_code=422,
+                        detail=detail_msg
+                    )
+                # 其他错误继续抛出
+                raise
             
             # 转换 result 为字典（兼容 Pydantic v1 和 v2）
             try:

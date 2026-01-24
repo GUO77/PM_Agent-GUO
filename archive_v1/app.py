@@ -27,10 +27,10 @@ except ImportError:
                     key, value = line.split('=', 1)
                     os.environ[key.strip()] = value.strip()
 
-from agent.agent import PMAgent
-from agent.data_processor import DataProcessor
-from agent.pdf_generator import PDFGenerator
-from agent.models import InputData, ProductInfo, FeedbackItem, FinalOutput
+from agent import PMAgent
+from data_processor import DataProcessor
+from pdf_generator import PDFGenerator
+from models import InputData, ProductInfo, FeedbackItem, FinalOutput
 
 
 # 创建FastAPI应用
