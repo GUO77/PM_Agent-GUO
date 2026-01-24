@@ -1,0 +1,21 @@
+{
+  "product_info": {
+    "name": "智能客服系统",
+    "description": "企业级SaaS客服平台",
+    "mode": "ToB"
+  },
+  "feedback_data": [
+    {
+      "id": "F001",
+      "source": "企业客户反馈",
+      "user_level": "企业管理员",
+      "content": "工单分配逻辑不合理，导致客服工作量分配不均，影响响应效率"
+    },
+    {
+      "id": "F002",
+      "source": "客服人员反馈",
+      "user_level": "客服专员",
+      "content": "多个系统来回切换，查询客户信息太麻烦，希望能整合在一个界面"
+    }
+  ]
+}

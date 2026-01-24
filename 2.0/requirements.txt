@@ -1,0 +1,41 @@
+# DeepSeek PM Agent 后端依赖
+
+# 核心框架
+langchain>=0.1.0
+langchain-openai>=0.0.5
+pydantic>=2.5.0
+
+# 数据处理
+pandas>=2.0.0
+openpyxl>=3.1.0  # Excel支持
+python-docx>=1.1.0  # Word支持
+PyPDF2>=3.0.0  # PDF支持
+
+# PDF生成
+WeasyPrint>=60.0
+Jinja2>=3.1.0
+
+# Web框架（API服务器）
+fastapi>=0.104.0
+uvicorn[standard]>=0.24.0
+python-multipart>=0.0.6  # 文件上传支持
+
+# 可选：用于更好的PDF中文支持
+# pyphen>=0.14.0
+
+# 开发工具（可选）
+# pytest>=7.4.0
+# black>=23.0.0
+# flake8>=6.0.0
+
+# 注意事项：
+# 1. WeasyPrint在某些系统上可能需要额外的系统依赖
+#    - macOS: brew install cairo pango gdk-pixbuf libffi
+#    - Ubuntu: sudo apt-get install libcairo2 libpango-1.0-0 libgdk-pixbuf2.0-0
+#    - Windows: 推荐使用xhtml2pdf作为替代
+#
+# 2. 如果WeasyPrint安装困难，可以替换为：
+#    xhtml2pdf>=0.2.11
+#    reportlab>=4.0.0
+#
+# 3. DeepSeek API使用OpenAI兼容接口，因此使用langchain-openai
