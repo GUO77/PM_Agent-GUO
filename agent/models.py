@@ -102,6 +102,7 @@ class FunctionalRequirement(BaseModel):
     acceptance_criteria: List[str] = Field(default_factory=list, description="验收标准列表（使用Gherkin语法：Given/When/Then）")
     priority: str = Field(default="P2", description="优先级：P0/P1/P2（继承自关联痛点）")
     type: str = Field(default="功能性", description="需求类型：功能性 | 非功能性")
+    score: Optional[float] = Field(default=None, description="ICE/RICE评分总分（用于前端排序展示）")
     related_user_story_id: Optional[int] = Field(default=None, description="关联的用户故事ID（索引）")
     related_pain_point_id: Optional[str] = Field(default=None, description="关联的痛点ID")
     dependencies: List[str] = Field(default_factory=list, description="依赖的需求ID列表")

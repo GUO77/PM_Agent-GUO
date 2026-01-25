@@ -4,6 +4,7 @@ DeepSeek PM Agent - FastAPI 后端服务器
 """
 
 import os
+import asyncio
 import tempfile
 from pathlib import Path
 from typing import Optional, List
@@ -168,7 +169,15 @@ async def process_feedback(request: ProcessRequest):
                 print(f"⚠️ 解析system_context失败: {e}")
         
         try:
-            result = agent.process(input_data, priority_model=priority_model, system_context=system_context)
+            # 重要：将耗时的 Agent 处理放到线程中执行
+            # - 避免阻塞 FastAPI 事件循环
+            # - 兼容 agent 内部使用 asyncio.run() 的并发评分逻辑（否则会触发 "asyncio.run() cannot be called from a running event loop"）
+            result = await asyncio.to_thread(
+                agent.process,
+                input_data,
+                priority_model=priority_model,
+                system_context=system_context
+            )
         except Exception as process_error:
             # 捕获处理过程中的错误，保留agent对象以便获取思考过程
             error_msg = str(process_error)
@@ -325,7 +334,14 @@ async def upload_and_process(
                     print(f"⚠️ 解析system_context失败: {e}")
             
             try:
-                result = agent.process(input_data, file_path=tmp_file_path, priority_model=priority_model, system_context=system_context_obj)
+                # 同上：放到线程中执行，避免事件循环冲突
+                result = await asyncio.to_thread(
+                    agent.process,
+                    input_data,
+                    file_path=tmp_file_path,
+                    priority_model=priority_model,
+                    system_context=system_context_obj
+                )
             except Exception as process_error:
                 # 捕获处理过程中的错误，保留agent对象以便获取思考过程
                 error_msg = str(process_error)
