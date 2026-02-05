@@ -7,7 +7,15 @@ import json
 import asyncio
 from typing import List, Dict, Any, Optional
 from langchain_openai import ChatOpenAI
-from langchain.prompts import ChatPromptTemplate
+
+# 兼容不同版本的 LangChain：
+# - 新版本（>=0.3）：使用 `langchain_core.prompts`
+# - 旧版本（<0.3）：仍然提供 `langchain.prompts`
+try:
+    from langchain_core.prompts import ChatPromptTemplate  # Railway 等新环境
+except ModuleNotFoundError:  # 本地老版本兼容
+    from langchain.prompts import ChatPromptTemplate
+
 from langchain.output_parsers import PydanticOutputParser
 from .models import (
     FeedbackItem, PainPointAnalysis, PRDDocument, 
